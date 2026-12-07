@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DiskClutter Analyzer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="bg-[#0D1117] text-gray-200 min-h-screen p-6 md:p-10">
+    <div class="max-w-6xl mx-auto space-y-8">
+        
+        <!-- Header -->
+        <header class="flex flex-col md:flex-row md:items-center justify-between border-b border-gray-800 pb-6 gap-4">
+            <div>
+                <h1 class="text-3xl font-bold tracking-tight text-white flex items-center gap-3">
+                    <span class="p-2 bg-indigo-600/20 text-indigo-400 rounded-lg">⚡</span>
+                    DiskClutter Analyzer
+                </h1>
+                <p class="text-sm text-gray-400 mt-1">Smart disk space audit and clutter classifier for developers</p>
+            </div>
+            <div class="text-right">
+                <span class="text-xs uppercase tracking-wider text-gray-500 font-semibold">Total Scanned Size</span>
+                <p class="text-2xl font-bold text-indigo-400">{{ total_readable }}</p>
+            </div>
+        </header>
+
+        <!-- Search / Scan Bar -->
+        <form method="POST" action="/" class="flex flex-col sm:flex-row gap-3">
+            <input 
+                type="text" 
+                name="directory" 
+                value="{{ directory }}" 
+                placeholder="Enter absolute directory path (e.g. /home/user/workspace)" 
+                required
+                class="flex-1 px-4 py-3 rounded-lg bg-gray-900 border border-gray-700 text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500"
+            />
+            <button 
+                type="submit" 
+                class="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-lg transition-colors flex items-center justify-center gap-2"
+            >
+                Scan Directory
+            </button>
+        </form>
+
+        <!-- Stats Overview Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div class="bg-gray-900/80 border border-gray-800 p-4 rounded-xl">
+                <span class="text-xs font-medium text-amber-400">Dev Artifacts</span>
+                <p class="text-xl font-bold text-white mt-1">{{ stats.categories.DEV_ARTIFACT.count }} files</p>
+                <p class="text-xs text-gray-400 mt-0.5">{{ stats.categories.DEV_ARTIFACT.percentage }}% of scanned</p>
+            </div>
+            <div class="bg-gray-900/80 border border-gray-800 p-4 rounded-xl">
+                <span class="text-xs font-medium text-rose-400">Temp / Logs</span>
+                <p class="text-xl font-bold text-white mt-1">{{ stats.categories.TEMP_LOG.count }} files</p>
+                <p class="text-xs text-gray-400 mt-0.5">{{ stats.categories.TEMP_LOG.percentage }}% of scanned</p>
+            </div>
+            <div class="bg-gray-900/80 border border-gray-800 p-4 rounded-xl">
+                <span class="text-xs font-medium text-purple-400">Stale Downloads</span>
+                <p class="text-xl font-bold text-white mt-1">{{ stats.categories.STALE_DOWNLOAD.count }} files</p>
+                <p class="text-xs text-gray-400 mt-0.5">{{ stats.categories.STALE_DOWNLOAD.percentage }}% of scanned</p>
+            </div>
+            <div class="bg-gray-900/80 border border-gray-800 p-4 rounded-xl">
+                <span class="text-xs font-medium text-sky-400">Large Files (&gt;100MB)</span>
+                <p class="text-xl font-bold text-white mt-1">{{ stats.categories.LARGE_FILE.count }} files</p>
+                <p class="text-xs text-gray-400 mt-0.5">{{ stats.categories.LARGE_FILE.percentage }}% of scanned</p>
+            </div>
+        </div>
+
+        <!-- Action Bar -->
+        {% if files %}
+        <div class="flex items-center justify-between pt-2">
+            <div class="flex items-center gap-3">
+                <button id="selectAllBtn" class="text-xs bg-gray-800 hover:bg-gray-700 text-gray-300 px-3 py-1.5 rounded border border-gray-700">Select All Clutter</button>
+                <button id="deselectAllBtn" class="text-xs bg-gray-800 hover:bg-gray-700 text-gray-300 px-3 py-1.5 rounded border border-gray-700">Clear</button>
+            </div>
+            <button 
+                id="purgeBtn" 
+                class="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold rounded-lg transition-colors flex items-center gap-2"
+            >
+                Purge Selected
+            </button>
+        </div>
+
+        <!-- Files Table -->
+        <div class="overflow-x-auto rounded-xl border border-gray-800 bg-gray-900/40">
+            <table class="w-full text-left text-sm text-gray-300">
+                <thead class="bg-gray-900 text-xs uppercase text-gray-400 border-b border-gray-800">
+                    <tr>
+                        <th class="p-4 w-12 text-center">Sel</th>
+                        <th class="p-4">File Name</th>
+                        <th class="p-4">Category</th>
+                        <th class="p-4">Size</th>
+                        <th class="p-4">Age</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-800/60 font-mono text-xs">
+                    {% for f in files %}
+                    <tr class="hover:bg-gray-800/40 transition-colors">
+                        <td class="p-4 text-center font-sans">
+                            {% if f.category != 'SAFE_KEEP' %}
+                            <input type="checkbox" value="{{ f.path }}" class="clutter-checkbox accent-rose-500 rounded cursor-pointer" />
+                            {% else %}
+                            <span class="text-gray-600">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="p-4 font-sans font-medium text-white max-w-md truncate" title="{{ f.path }}">
+                            {{ f.filename }}
+                            <div class="text-[11px] text-gray-500 font-mono truncate">{{ f.path }}</div>
+                        </td>
+                        <td class="p-4 font-sans">
+                            {% if f.category == 'DEV_ARTIFACT' %}
+                            <span class="px-2.5 py-1 text-xs rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">Dev Artifact</span>
+                            {% elif f.category == 'TEMP_LOG' %}
+                            <span class="px-2.5 py-1 text-xs rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20">Temp / Log</span>
+                            {% elif f.category == 'STALE_DOWNLOAD' %}
+                            <span class="px-2.5 py-1 text-xs rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20">Stale Download</span>
+                            {% elif f.category == 'LARGE_FILE' %}
+                            <span class="px-2.5 py-1 text-xs rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/20">Large File</span>
+                            {% else %}
+                            <span class="px-2.5 py-1 text-xs rounded-full bg-gray-800 text-gray-400">Safe Keep</span>
+                            {% endif %}
+                        </td>
+                        <td class="p-4 text-gray-300">{{ f.readable_size }}</td>
+                        <td class="p-4 text-gray-400 font-sans">{{ f.modified_days }} days ago</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+    </div>
+
+    <script>
+        const selectAllBtn = document.getElementById('selectAllBtn');
+        const deselectAllBtn = document.getElementById('deselectAllBtn');
+        const purgeBtn = document.getElementById('purgeBtn');
+
+        if (selectAllBtn) {
+            selectAllBtn.addEventListener('click', () => {
+                document.querySelectorAll('.clutter-checkbox').forEach(cb => cb.checked = true);
+            });
+        }
+
+        if (deselectAllBtn) {
+            deselectAllBtn.addEventListener('click', () => {
+                document.querySelectorAll('.clutter-checkbox').forEach(cb => cb.checked = false);
+            });
+        }
+
+        if (purgeBtn) {
+            purgeBtn.addEventListener('click', async () => {
+                const checked = Array.from(document.querySelectorAll('.clutter-checkbox:checked')).map(cb => cb.value);
+                if (checked.length === 0) {
+                    alert('Please select at least one file to purge.');
+                    return;
+                }
+                if (!confirm(`Are you sure you want to permanently delete ${checked.length} files?`)) {
+                    return;
+                }
+
+                const response = await fetch('/delete', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ paths: checked })
+                });
+
+                const data = await response.json();
+                if (data.success) {
+                    alert(`Successfully purged ${data.deleted_count} files, freeing ${data.freed_readable}!`);
+                    window.location.reload();
+                }
+            });
+        }
+    </script>
+</body>
+</html>
